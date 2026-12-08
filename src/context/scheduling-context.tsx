@@ -99,6 +99,7 @@ import {
   employeeMatchesDepartmentFilter,
   projectMatchesDepartmentFilter,
 } from "@/lib/departments";
+import { mergeLaborEstimateLines } from "@/lib/estimating/labor-estimate";
 import { getEmployeeFullName, getMonthStart, getWeekStart } from "@/lib/week";
 import { useAuth } from "@/context/auth-context";
 import type {
@@ -113,6 +114,7 @@ import type {
   ClientNote,
   ClientFormValues,
   ProjectNote,
+  ProjectLaborEstimate,
   ProjectMilestone,
   ProjectWipSnapshot,
   ScheduledProjectPhase,
@@ -161,6 +163,7 @@ interface PersistedState {
   timeEntries: TimeEntry[];
   projectPhases?: ScheduledProjectPhase[];
   projectMilestones?: ProjectMilestone[];
+  projectLaborEstimates?: ProjectLaborEstimate[];
   projectWipSnapshots?: ProjectWipSnapshot[];
   todos?: Todo[];
   leads?: Lead[];
@@ -186,6 +189,7 @@ interface SchedulingContextValue {
   timeEntries: TimeEntry[];
   projectPhases: ScheduledProjectPhase[];
   projectMilestones: ProjectMilestone[];
+  laborEstimates: ProjectLaborEstimate[];
   projectWipSnapshots: ProjectWipSnapshot[];
   todos: Todo[];
   leads: Lead[];
@@ -290,6 +294,7 @@ interface SchedulingContextValue {
   getEmployeeById: (id: string) => Employee | undefined;
   replaceProjectPhases: (projectId: string, phases: ScheduledProjectPhase[]) => void;
   replaceProjectMilestones: (projectId: string, milestones: ProjectMilestone[]) => void;
+  replaceProjectLaborEstimates: (projectId: string, lines: ProjectLaborEstimate[]) => void;
   toggleProjectMilestoneCompleted: (milestoneId: string, completed: boolean) => void;
   updateProjectMilestoneAssigned: (
     milestoneId: string,
@@ -378,6 +383,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
   const repoRef = useRef<SchedulingRepository | null>(null);
   const milestoneSyncSeqRef = useRef(new Map<string, number>());
+  const laborSyncSeqRef = useRef(new Map<string, number>());
   /** Inclusive YYYY-MM-DD window currently held in allocations / timeEntries. */
   const loadedOperationalRangeRef = useRef<InclusiveDateRange | null>(null);
   const expandInFlightRef = useRef(false);
@@ -439,6 +445,9 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
   );
   const [projectMilestones, setProjectMilestones] = useState<ProjectMilestone[]>(
     useSupabase ? [] : (persisted?.projectMilestones ?? []),
+  );
+  const [laborEstimates, setLaborEstimates] = useState<ProjectLaborEstimate[]>(
+    useSupabase ? [] : (persisted?.projectLaborEstimates ?? []),
   );
   const [projectWipSnapshots, setProjectWipSnapshots] = useState<ProjectWipSnapshot[]>(
     useSupabase ? [] : (persisted?.projectWipSnapshots ?? []),
@@ -611,6 +620,14 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
         setProjectMilestones(milestonesData);
       } catch {
         setProjectMilestones([]);
+      }
+
+      try {
+        const laborData = await repo.listProjectLaborEstimates();
+        setLaborEstimates(laborData);
+      } catch {
+        // Table may be missing until migration 20261208130000_project_labor_estimates.sql.
+        setLaborEstimates([]);
       }
 
       try {
@@ -835,6 +852,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       timeEntries,
       projectPhases,
       projectMilestones,
+      projectLaborEstimates: laborEstimates,
       projectWipSnapshots,
       todos,
       leads,
@@ -856,6 +874,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
     timeEntries,
     projectPhases,
     projectMilestones,
+    laborEstimates,
     projectWipSnapshots,
     todos,
     leads,
@@ -1520,6 +1539,32 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
     [persistAsync],
   );
 
+  const replaceProjectLaborEstimates = useCallback(
+    (projectId: string, lines: ProjectLaborEstimate[]) => {
+      const seq = (laborSyncSeqRef.current.get(projectId) ?? 0) + 1;
+      laborSyncSeqRef.current.set(projectId, seq);
+
+      setLaborEstimates((prev) => {
+        const snapshot = prev;
+        const next = [...prev.filter((line) => line.project_id !== projectId), ...lines];
+        if (repoRef.current) {
+          void persistAsync(
+            async () => {
+              if (laborSyncSeqRef.current.get(projectId) !== seq) return;
+              await repoRef.current!.syncProjectLaborEstimates(projectId, lines);
+            },
+            () => {
+              if (laborSyncSeqRef.current.get(projectId) !== seq) return;
+              setLaborEstimates(snapshot);
+            },
+          );
+        }
+        return next;
+      });
+    },
+    [persistAsync],
+  );
+
   const toggleProjectMilestoneCompleted = useCallback(
     (milestoneId: string, completed: boolean) => {
       const target = projectMilestones.find((m) => m.id === milestoneId);
@@ -1696,6 +1741,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       const notesSnapshot = projectNotes;
       const phasesSnapshot = projectPhases;
       const milestonesSnapshot = projectMilestones;
+      const laborSnapshot = laborEstimates;
       const todosSnapshot = todos;
       const estimatesSnapshot = estimates;
       const allocationsSnapshot = allocations;
@@ -1705,6 +1751,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       setProjectNotes((prev) => prev.filter((n) => n.project_id !== id));
       setProjectPhases((prev) => prev.filter((p) => p.project_id !== id));
       setProjectMilestones((prev) => prev.filter((m) => m.project_id !== id));
+      setLaborEstimates((prev) => prev.filter((line) => line.project_id !== id));
       setProjectWipSnapshots((prev) => prev.filter((s) => s.project_id !== id));
       setTodos((prev) => prev.filter((t) => t.source_project_id !== id));
       setEstimates((prev) =>
@@ -1729,6 +1776,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
             setProjectNotes(notesSnapshot);
             setProjectPhases(phasesSnapshot);
             setProjectMilestones(milestonesSnapshot);
+            setLaborEstimates(laborSnapshot);
             setTodos(todosSnapshot);
             setEstimates(estimatesSnapshot);
             setAllocations(allocationsSnapshot);
@@ -1744,6 +1792,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       projectNotes,
       projectPhases,
       projectMilestones,
+      laborEstimates,
       projectWipSnapshots,
       todos,
       estimates,
@@ -1762,6 +1811,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       const notesSnapshot = projectNotes;
       const phasesSnapshot = projectPhases;
       const milestonesSnapshot = projectMilestones;
+      const laborSnapshot = laborEstimates;
       const todosSnapshot = todos;
       const estimatesSnapshot = estimates;
       const allocationsSnapshot = allocations;
@@ -1793,6 +1843,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       setLeads(next.leads);
       setProjectPhases(next.projectPhases);
       setProjectMilestones(next.projectMilestones);
+      setLaborEstimates((prev) => mergeLaborEstimateLines(prev, sourceId, targetId));
       setProjectWipSnapshots((prev) => prev.filter((s) => s.project_id !== sourceId));
 
       removeProjectFromQueue("design", sourceId);
@@ -1808,6 +1859,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
             setProjectNotes(notesSnapshot);
             setProjectPhases(phasesSnapshot);
             setProjectMilestones(milestonesSnapshot);
+            setLaborEstimates(laborSnapshot);
             setTodos(todosSnapshot);
             setEstimates(estimatesSnapshot);
             setAllocations(allocationsSnapshot);
@@ -1828,6 +1880,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       projectNotes,
       projectPhases,
       projectMilestones,
+      laborEstimates,
       projectWipSnapshots,
       todos,
       estimates,
@@ -3296,6 +3349,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       timeEntries,
       projectPhases,
       projectMilestones,
+      laborEstimates,
       projectWipSnapshots,
       todos,
       leads,
@@ -3373,6 +3427,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       getEmployeeById,
       replaceProjectPhases,
       replaceProjectMilestones,
+      replaceProjectLaborEstimates,
       toggleProjectMilestoneCompleted,
       updateProjectMilestoneAssigned,
       seedMissingProjectPhases,
@@ -3393,6 +3448,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       timeEntries,
       projectPhases,
       projectMilestones,
+      laborEstimates,
       projectWipSnapshots,
       todos,
       leads,
@@ -3470,6 +3526,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       getEmployeeById,
       replaceProjectPhases,
       replaceProjectMilestones,
+      replaceProjectLaborEstimates,
       toggleProjectMilestoneCompleted,
       updateProjectMilestoneAssigned,
       seedMissingProjectPhases,

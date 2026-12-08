@@ -1413,6 +1413,7 @@ async function loadSettings(supabase: Supabase): Promise<CompanySettings> {
     lead_sources: [],
     lead_follow_up_types: [],
     handoff_checklists: { project: {}, change_order: {} },
+    labor_rates: [],
   };
 }
 

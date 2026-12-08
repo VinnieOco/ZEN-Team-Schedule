@@ -1,4 +1,5 @@
 import { listDepartmentsFromEmployees } from "@/lib/departments";
+import { resolveLaborRates } from "@/lib/estimating/labor-estimate";
 import { resolveHandoffChecklists } from "@/lib/handoff/checklist-settings";
 import { builtinTemplates } from "@/lib/handoff/model";
 import { resolveLeadFollowUpTypes } from "@/lib/pipeline/lead-follow-up-types";
@@ -76,5 +77,6 @@ export function normalizeCompanySettings(settings: CompanySettings): CompanySett
       project: builtinTemplates("project"),
       change_order: builtinTemplates("change_order"),
     }),
+    labor_rates: resolveLaborRates(settings.labor_rates),
   };
 }

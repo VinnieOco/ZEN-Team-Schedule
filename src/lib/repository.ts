@@ -13,6 +13,7 @@ import type {
   Project,
   ClientNote,
   ProjectNote,
+  ProjectLaborEstimate,
   ProjectMilestone,
   ScheduledProjectPhase,
   TimeEntry,
@@ -40,6 +41,9 @@ export interface SchedulingRepository {
   syncProjectPhases(projectId: string, phases: ScheduledProjectPhase[]): Promise<void>;
   listProjectMilestones(): Promise<ProjectMilestone[]>;
   syncProjectMilestones(projectId: string, milestones: ProjectMilestone[]): Promise<void>;
+  listProjectLaborEstimates(): Promise<ProjectLaborEstimate[]>;
+  syncProjectLaborEstimates(projectId: string, lines: ProjectLaborEstimate[]): Promise<void>;
+  mergeProjectLaborEstimates(sourceId: string, targetId: string): Promise<void>;
   listProjectWipSnapshots(): Promise<ProjectWipSnapshot[]>;
   upsertProjectWipSnapshot(snapshot: ProjectWipSnapshot): Promise<ProjectWipSnapshot>;
   listClients(): Promise<Client[]>;

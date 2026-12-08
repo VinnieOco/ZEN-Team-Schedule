@@ -36,6 +36,7 @@ import {
   estimateStageLabel,
   estimateTypeLabel,
 } from "@/lib/estimating/metrics";
+import { budgetedHoursForProject } from "@/lib/estimating/labor-estimate";
 import {
   formatProjectAmount,
   formatProjectHours,
@@ -196,6 +197,7 @@ export function ChangeOrdersSection({
     projects,
     estimates,
     timeEntries,
+    laborEstimates,
     getEmployeeById,
     deleteEstimate,
     deleteChangeOrder,
@@ -493,7 +495,13 @@ export function ChangeOrdersSection({
                         ) : null}
                       </div>
                       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
-                        <span>Budget {formatProjectHours(co.budgeted_design_hours)}h</span>
+                        <span>
+                          Budget{" "}
+                          {formatProjectHours(
+                            budgetedHoursForProject(co.id, co.budgeted_design_hours, laborEstimates),
+                          )}
+                          h
+                        </span>
                         <span className="text-right">Actual {formatProjectHours(actual)}h</span>
                         <span>Design {formatProjectAmount(getProjectDesignAmount(co))}</span>
                         <span className="text-right">
@@ -582,7 +590,11 @@ export function ChangeOrdersSection({
                             </Link>
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
-                            Budget {formatProjectHours(co.budgeted_design_hours)}h
+                            Budget{" "}
+                            {formatProjectHours(
+                              budgetedHoursForProject(co.id, co.budgeted_design_hours, laborEstimates),
+                            )}
+                            h
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatProjectAmount(getProjectEstimateValue(co))}

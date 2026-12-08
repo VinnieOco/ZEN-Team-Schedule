@@ -15,6 +15,7 @@ import { TeamAccessCard } from "@/components/settings/team-access-card";
 import { TeamMembersCard } from "@/components/settings/team-members-card";
 import { CategoriesCard } from "@/components/settings/categories-card";
 import { HandoffChecklistsCard } from "@/components/settings/handoff-checklists-card";
+import { LaborRatesCard } from "@/components/settings/labor-rates-card";
 import { KnowledgeLibraryCard } from "@/components/settings/knowledge-library-card";
 import { LeadFollowUpTypesCard } from "@/components/settings/lead-follow-up-types-card";
 import { LeadSourcesCard } from "@/components/settings/lead-sources-card";
@@ -168,6 +169,7 @@ export default function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+        <LaborRatesCard canEdit={permissions.editCompanySettings} />
         <HandoffChecklistsCard canEdit={permissions.editCompanySettings} />
         <CategoriesCard canEdit={permissions.editCompanySettings} />
         {permissions.editCompanySettings && (

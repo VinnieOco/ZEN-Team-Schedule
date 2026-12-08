@@ -14,6 +14,7 @@ import { ContractsSection } from "@/components/projects/contracts-section";
 import { ProjectActualWorkSection } from "@/components/projects/project-actual-work-section";
 import { ProjectDetailsCard } from "@/components/projects/project-details-card";
 import { ProjectFormDialog } from "@/components/projects/project-form-dialog";
+import { ProjectEstimateTab } from "@/components/projects/project-estimate-tab";
 import { ProjectHandoffTab } from "@/components/projects/project-handoff-tab";
 import { ProjectMergeDialog } from "@/components/projects/project-merge-dialog";
 import { ProjectNotesSection } from "@/components/projects/project-notes-section";
@@ -32,6 +33,7 @@ import {
   isChangeOrder,
   isParentProject,
 } from "@/lib/change-orders";
+import { resolvedBudgetHours } from "@/lib/estimating/labor-estimate";
 import { formatProjectDepartment, formatProjectHours } from "@/lib/project-format";
 import { getProjectActualHours } from "@/lib/utilization";
 
@@ -42,12 +44,15 @@ export default function ProjectDetailPage() {
   const projectId = params.id as string;
   const tabParam = searchParams.get("tab");
   const initialTab =
-    tabParam === "schedule" || tabParam === "handoff" ? tabParam : "overview";
+    tabParam === "schedule" || tabParam === "estimate" || tabParam === "handoff"
+      ? tabParam
+      : "overview";
   const {
     projects,
     estimates,
     employees,
     timeEntries,
+    laborEstimates,
     getEmployeeById,
     deleteChangeOrder,
   } = useScheduling();
@@ -74,9 +79,8 @@ export default function ProjectDetailPage() {
   const hoursRollup = getProjectHoursRollup(projects, project, timeEntries);
   const showHoursRollup = isParentProject(project) && hasChangeOrderRollup(budgetRollup);
   const showEstimateRollup = isParentProject(project) && hasEstimateRollup(budgetRollup);
-  const budgetedHours = showHoursRollup
-    ? budgetRollup.totalBudgetHours
-    : project.budgeted_design_hours;
+  const laborBudget = resolvedBudgetHours(project, projects, laborEstimates);
+  const budgetedHours = showHoursRollup ? laborBudget.total : laborBudget.base;
   const actualHours = showHoursRollup ? hoursRollup.totalActualHours : actual;
   const remaining = budgetedHours - actualHours;
   const percentUsed =
@@ -148,6 +152,9 @@ export default function ProjectDetailPage() {
           <TabsTrigger value="schedule" className="shrink-0 px-3">
             Schedule
           </TabsTrigger>
+          <TabsTrigger value="estimate" className="shrink-0 px-3">
+            Estimate
+          </TabsTrigger>
           <TabsTrigger value="handoff" className="shrink-0 px-3">
             Handoff
           </TabsTrigger>
@@ -178,10 +185,13 @@ export default function ProjectDetailPage() {
                 <p className="text-xl font-bold sm:text-2xl">
                   {formatProjectHours(budgetedHours)}h
                 </p>
+                {laborBudget.fromEstimate && (
+                  <p className="text-[11px] text-muted-foreground sm:text-sm">From the estimate</p>
+                )}
                 {showHoursRollup && (
                   <p className="text-[11px] text-muted-foreground sm:text-sm">
-                    {formatProjectHours(budgetRollup.baseBudgetHours)}h base +{" "}
-                    {formatProjectHours(budgetRollup.changeOrderBudgetHours)}h COs
+                    {formatProjectHours(laborBudget.base)}h base +{" "}
+                    {formatProjectHours(laborBudget.changeOrders)}h COs
                   </p>
                 )}
               </CardContent>
@@ -270,6 +280,14 @@ export default function ProjectDetailPage() {
           <ProjectScheduleSection
             project={project}
             timeEntries={timeEntries}
+            canEdit={permissions.editProjects}
+          />
+        </TabsContent>
+
+        <TabsContent value="estimate" className="mt-4 sm:mt-6">
+          <ProjectEstimateTab
+            project={project}
+            projects={projects}
             canEdit={permissions.editProjects}
           />
         </TabsContent>

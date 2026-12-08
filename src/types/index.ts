@@ -436,6 +436,26 @@ export interface CompanySettings {
   lead_follow_up_types: LeadFollowUpTypeOption[];
   /** Checklist items for each handoff stage. */
   handoff_checklists: HandoffChecklistSettings;
+  /** Cost rate and markup by job title. Client rate is calculated. */
+  labor_rates: LaborRate[];
+}
+
+/** Company rate card row. 150% markup means the client rate is 2.5× cost. */
+export interface LaborRate {
+  role: string;
+  cost_rate: number;
+  markup_percent: number;
+}
+
+/** Snapshotted labor budget line for one role on a project or change order. */
+export interface ProjectLaborEstimate {
+  id: string;
+  project_id: string;
+  role: string;
+  hours: number;
+  cost_rate: number;
+  markup_percent: number;
+  sort_order: number;
 }
 
 export interface EmployeeWeekStats {

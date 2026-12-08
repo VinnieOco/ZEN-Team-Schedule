@@ -11,6 +11,8 @@ import { ProjectActualWorkSection } from "@/components/projects/project-actual-w
 import { ProjectDetailsCard } from "@/components/projects/project-details-card";
 import { ProjectNotesSection } from "@/components/projects/project-notes-section";
 import { Button } from "@/components/ui/button";
+import { useScheduling } from "@/context/scheduling-context";
+import { resolvedBudgetHours } from "@/lib/estimating/labor-estimate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -58,6 +60,7 @@ export function ProjectDetailPane({
   onBack,
   showBack = false,
 }: ProjectDetailPaneProps) {
+  const { laborEstimates } = useScheduling();
   if (!project) {
     return (
       <div className="flex h-full min-h-[280px] items-center justify-center rounded-xl border border-slate-200/80 bg-white px-4 shadow-sm">
@@ -76,9 +79,8 @@ export function ProjectDetailPane({
   const hoursRollup = getProjectHoursRollup(projects, project, timeEntries);
   const showHoursRollup = isParentProject(project) && hasChangeOrderRollup(budgetRollup);
   const showEstimateRollup = isParentProject(project) && hasEstimateRollup(budgetRollup);
-  const budgetedHours = showHoursRollup
-    ? budgetRollup.totalBudgetHours
-    : project.budgeted_design_hours;
+  const laborBudget = resolvedBudgetHours(project, projects, laborEstimates);
+  const budgetedHours = showHoursRollup ? laborBudget.total : laborBudget.base;
   const actualHours = showHoursRollup ? hoursRollup.totalActualHours : actual;
   const remaining = budgetedHours - actualHours;
   const percentUsed =
@@ -174,10 +176,13 @@ export function ProjectDetailPane({
             </CardHeader>
             <CardContent className="p-3 pt-0">
               <p className="text-xl font-bold">{formatProjectHours(budgetedHours)}h</p>
+              {laborBudget.fromEstimate && (
+                <p className="text-[11px] text-muted-foreground">From the estimate</p>
+              )}
               {showHoursRollup && (
                 <p className="text-[11px] text-muted-foreground">
-                  {formatProjectHours(budgetRollup.baseBudgetHours)}h base +{" "}
-                  {formatProjectHours(budgetRollup.changeOrderBudgetHours)}h COs
+                  {formatProjectHours(laborBudget.base)}h base +{" "}
+                  {formatProjectHours(laborBudget.changeOrders)}h COs
                 </p>
               )}
             </CardContent>

@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useScheduling } from "@/context/scheduling-context";
+import { resolvedBudgetHours } from "@/lib/estimating/labor-estimate";
 import { PhaseProgressBar } from "@/components/gantt/phase-progress-bar";
 import {
   getProjectBudgetRollup,
@@ -82,7 +83,7 @@ export function ProjectScheduleSection({
   timeEntries,
   canEdit,
 }: ProjectScheduleSectionProps) {
-  const { projects, projectPhases, projectMilestones, allocations, employees, replaceProjectPhases, replaceProjectMilestones, isLoading } =
+  const { projects, projectPhases, projectMilestones, laborEstimates, allocations, employees, replaceProjectPhases, replaceProjectMilestones, isLoading } =
     useScheduling();
   const seededRef = useRef(false);
   const [rangeStart, setRangeStart] = useState(() =>
@@ -145,8 +146,9 @@ export function ProjectScheduleSection({
   const projectBudgetedHours = useMemo(() => {
     const budgetRollup = getProjectBudgetRollup(projects, project);
     const showRollup = isParentProject(project) && hasChangeOrderRollup(budgetRollup);
-    return showRollup ? budgetRollup.totalBudgetHours : project.budgeted_design_hours;
-  }, [projects, project]);
+    const laborBudget = resolvedBudgetHours(project, projects, laborEstimates);
+    return showRollup ? laborBudget.total : laborBudget.base;
+  }, [projects, project, laborEstimates]);
   const scheduleTotals = useMemo(() => {
     let totalContract = 0;
     let totalContractUsed = 0;

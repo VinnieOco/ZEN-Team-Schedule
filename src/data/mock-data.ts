@@ -35,6 +35,7 @@ export const companySettings: CompanySettings = {
     project: builtinTemplates("project"),
     change_order: builtinTemplates("change_order"),
   }),
+  labor_rates: [],
 };
 
 export const employees: Employee[] = [

@@ -18,6 +18,7 @@ import type {
   Project,
   ClientNote,
   ProjectNote,
+  ProjectLaborEstimate,
   ProjectMilestone,
   ProjectMilestoneKind,
   ProjectWipSnapshot,
@@ -152,6 +153,7 @@ type SettingsRow = {
   lead_sources?: unknown;
   lead_follow_up_types?: unknown;
   handoff_checklists?: unknown;
+  labor_rates?: unknown;
 };
 
 export function mapEmployee(row: EmployeeRow): Employee {
@@ -667,6 +669,7 @@ export function mapSettings(row: SettingsRow): CompanySettings {
     lead_sources: row.lead_sources as CompanySettings["lead_sources"],
     lead_follow_up_types: row.lead_follow_up_types as CompanySettings["lead_follow_up_types"],
     handoff_checklists: row.handoff_checklists as CompanySettings["handoff_checklists"],
+    labor_rates: row.labor_rates as CompanySettings["labor_rates"],
   });
 }
 
@@ -781,6 +784,7 @@ export function settingsToRow(settings: CompanySettings) {
     lead_sources: normalized.lead_sources,
     lead_follow_up_types: normalized.lead_follow_up_types,
     handoff_checklists: normalized.handoff_checklists,
+    labor_rates: normalized.labor_rates,
   };
 }
 
@@ -943,5 +947,37 @@ export function projectWipSnapshotToRow(snapshot: ProjectWipSnapshot) {
     wip_provision_for_loss: snapshot.wip_provision_for_loss ?? null,
     wip_prior_fy_revenue: snapshot.wip_prior_fy_revenue ?? null,
     wip_prior_fy_cost: snapshot.wip_prior_fy_cost ?? null,
+  };
+}
+
+export function mapProjectLaborEstimate(row: {
+  id: string;
+  project_id: string;
+  role: string;
+  hours: number | string;
+  cost_rate: number | string;
+  markup_percent: number | string;
+  sort_order: number | string;
+}): ProjectLaborEstimate {
+  return {
+    id: row.id,
+    project_id: row.project_id,
+    role: row.role.trim(),
+    hours: Number(row.hours) || 0,
+    cost_rate: Number(row.cost_rate) || 0,
+    markup_percent: Number(row.markup_percent) || 0,
+    sort_order: Number(row.sort_order) || 0,
+  };
+}
+
+export function projectLaborEstimateToRow(line: ProjectLaborEstimate) {
+  return {
+    id: line.id,
+    project_id: line.project_id,
+    role: line.role.trim(),
+    hours: line.hours,
+    cost_rate: line.cost_rate,
+    markup_percent: line.markup_percent,
+    sort_order: line.sort_order,
   };
 }

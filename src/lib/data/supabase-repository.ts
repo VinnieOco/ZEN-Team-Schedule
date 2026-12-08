@@ -38,6 +38,11 @@ import {
   upsertProjectPhases as upsertPhases,
 } from "@/lib/data/project-phases-repository";
 import {
+  listProjectLaborEstimates as fetchLaborEstimates,
+  mergeProjectLaborEstimates as mergeLaborEstimates,
+  syncProjectLaborEstimates as syncLaborEstimates,
+} from "@/lib/data/labor-estimate-repository";
+import {
   listProjectMilestones as fetchProjectMilestones,
   syncProjectMilestones as syncMilestones,
 } from "@/lib/data/project-milestones-repository";
@@ -59,6 +64,7 @@ import type {
   Project,
   ClientNote,
   ProjectNote,
+  ProjectLaborEstimate,
   ProjectMilestone,
   ProjectWipSnapshot,
   ScheduledProjectPhase,
@@ -173,6 +179,18 @@ export function createSupabaseRepository(
 
     async syncProjectMilestones(projectId: string, milestones: ProjectMilestone[]) {
       return syncMilestones(supabase, projectId, milestones);
+    },
+
+    async listProjectLaborEstimates() {
+      return fetchLaborEstimates(supabase);
+    },
+
+    async syncProjectLaborEstimates(projectId: string, lines: ProjectLaborEstimate[]) {
+      return syncLaborEstimates(supabase, projectId, lines);
+    },
+
+    async mergeProjectLaborEstimates(sourceId: string, targetId: string) {
+      return mergeLaborEstimates(supabase, sourceId, targetId);
     },
 
     async listProjectWipSnapshots() {
@@ -312,6 +330,8 @@ export function createSupabaseRepository(
           .eq(column, sourceId);
         if (error) throw error;
       };
+
+      await mergeLaborEstimates(supabase, sourceId, targetId);
 
       await reassign("allocations", "project_id");
       await reassign("time_entries", "project_id");

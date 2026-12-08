@@ -317,6 +317,10 @@ export function ProjectFormDialog({ open, onOpenChange, project, defaults }: Pro
             <div className="space-y-2">
               <Label>Budgeted hours</Label>
               <Input type="number" {...form.register("budgeted_design_hours", { valueAsNumber: true })} />
+              <p className="text-xs text-muted-foreground">
+                Used until this job has rows on the Estimate tab. After that, Budgeted hours follows
+                the estimate.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Contract date</Label>
