@@ -59,8 +59,7 @@ export function KnowledgeLibraryCard() {
     return documents.filter((document) => document.title.toLowerCase().includes(term));
   }, [documents, query]);
 
-  const uploadMany = async (fileList: FileList | null) => {
-    const files = fileList ? Array.from(fileList) : [];
+  const uploadMany = async (files: File[]) => {
     if (files.length === 0) return;
     const supported = files.filter((file) => isSupportedKnowledgeFile(file));
     const skipped = files.length - supported.length;
@@ -142,7 +141,7 @@ export function KnowledgeLibraryCard() {
               className="hidden"
               disabled={progress !== null}
               onChange={(event) => {
-                const chosen = event.target.files;
+                const chosen = Array.from(event.target.files ?? []);
                 event.target.value = "";
                 void uploadMany(chosen);
               }}
@@ -162,7 +161,7 @@ export function KnowledgeLibraryCard() {
                 node?.setAttribute("directory", "");
               }}
               onChange={(event) => {
-                const chosen = event.target.files;
+                const chosen = Array.from(event.target.files ?? []);
                 event.target.value = "";
                 void uploadMany(chosen);
               }}
