@@ -24,11 +24,7 @@ export async function extractKnowledgeText(file: {
     return result.value;
   }
   if (isLegacyDocFile(file)) {
-    const imported = (await import("word-extractor")) as {
-      default?: new () => { extract: (source: Buffer) => Promise<{ getBody: () => string }> };
-    };
-    const WordExtractor = imported.default;
-    if (!WordExtractor) throw new Error("Could not read this Word file.");
+    const { default: WordExtractor } = await import("word-extractor");
     const document = await new WordExtractor().extract(Buffer.from(file.bytes));
     return document.getBody();
   }
