@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isMeetingNotesFile, knowledgeDocumentTitle } from "@/lib/chat/extract";
+import { isMeetingNotesFile, knowledgeDocumentTitle } from "@/lib/chat/knowledge-files";
 
 describe("knowledgeDocumentTitle", () => {
   it("uses the file name when there is no folder", () => {

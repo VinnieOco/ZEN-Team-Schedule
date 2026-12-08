@@ -6,7 +6,7 @@ import { ExternalLink, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useScheduling } from "@/context/scheduling-context";
-import { isMeetingNotesFile } from "@/lib/chat/extract";
+import { isMeetingNotesFile } from "@/lib/chat/knowledge-files";
 import { usePermissions } from "@/hooks/use-permissions";
 import { createClient } from "@/lib/supabase/client";
 import type { Project } from "@/types";

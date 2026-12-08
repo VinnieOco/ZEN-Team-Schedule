@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { isSupportedKnowledgeFile, knowledgeDocumentTitle } from "@/lib/chat/extract";
+import { isSupportedKnowledgeFile, knowledgeDocumentTitle } from "@/lib/chat/knowledge-files";
 
 interface KnowledgeDocument {
   id: string;
