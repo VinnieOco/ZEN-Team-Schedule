@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Pencil, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,12 +17,16 @@ interface CategoriesCardProps {
 }
 
 export function CategoriesCard({ canEdit }: CategoriesCardProps) {
-  const { categories, addCategory, deleteCategory } = useScheduling();
+  const { categories, addCategory, renameCategory, deleteCategory } = useScheduling();
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(DEFAULT_CATEGORY_COLOR);
   const [billableDefault, setBillableDefault] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const skipRenameBlur = useRef(false);
 
   const sorted = [...categories].sort((a, b) => a.sort_order - b.sort_order);
 
@@ -47,6 +51,35 @@ export function CategoriesCard({ canEdit }: CategoriesCardProps) {
     setBillableDefault(true);
   };
 
+  const startRename = (id: string, label: string) => {
+    setRenameError(null);
+    setEditingId(id);
+    setEditName(label);
+  };
+
+  const cancelRename = () => {
+    skipRenameBlur.current = true;
+    setEditingId(null);
+    setEditName("");
+    setRenameError(null);
+  };
+
+  const commitRename = () => {
+    if (skipRenameBlur.current) {
+      skipRenameBlur.current = false;
+      return;
+    }
+    if (!editingId) return;
+    const result = renameCategory(editingId, editName);
+    if (!result.ok) {
+      setRenameError(result.message);
+      return;
+    }
+    setRenameError(null);
+    setEditingId(null);
+    setEditName("");
+  };
+
   const handleRemove = (id: string, label: string) => {
     setDeleteError(null);
     if (!window.confirm(`Remove category "${label}"?`)) return;
@@ -62,7 +95,7 @@ export function CategoriesCard({ canEdit }: CategoriesCardProps) {
         <CardTitle>Time & schedule categories</CardTitle>
         <CardDescription>
           Categories appear when logging time and adding schedule allocations. Everyone can use
-          them; admins and managers can add or remove.
+          them; admins and managers can add, rename, or remove.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -71,35 +104,73 @@ export function CategoriesCard({ canEdit }: CategoriesCardProps) {
             {deleteError}
           </p>
         )}
+        {renameError && (
+          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {renameError}
+          </p>
+        )}
         <ul className="space-y-2">
-          {sorted.map((category) => (
-            <li
-              key={category.id}
-              className="flex items-center gap-3 rounded-md border bg-slate-50/80 px-3 py-2"
-            >
-              <span
-                className="h-8 w-8 shrink-0 rounded-md border border-slate-200/80"
-                style={{ backgroundColor: category.color }}
-                aria-hidden
-              />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-slate-900">{category.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  Default: {category.is_billable_default ? "Billable" : "Non-billable"}
-                </p>
-              </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  className="rounded-full p-1 text-muted-foreground hover:bg-slate-200 hover:text-slate-900"
-                  onClick={() => handleRemove(category.id, category.name)}
-                  aria-label={`Remove ${category.name}`}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </li>
-          ))}
+          {sorted.map((category) => {
+            const isEditing = editingId === category.id;
+            return (
+              <li
+                key={category.id}
+                className="flex items-center gap-3 rounded-md border bg-slate-50/80 px-3 py-2"
+              >
+                <span
+                  className="h-8 w-8 shrink-0 rounded-md border border-slate-200/80"
+                  style={{ backgroundColor: category.color }}
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                  {isEditing ? (
+                    <Input
+                      value={editName}
+                      onChange={(event) => setEditName(event.target.value)}
+                      className="h-8"
+                      autoFocus
+                      aria-label={`Rename ${category.name}`}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          commitRename();
+                        }
+                        if (event.key === "Escape") {
+                          cancelRename();
+                        }
+                      }}
+                      onBlur={commitRename}
+                    />
+                  ) : (
+                    <p className="truncate font-medium text-slate-900">{category.name}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Default: {category.is_billable_default ? "Billable" : "Non-billable"}
+                  </p>
+                </div>
+                {canEdit && !isEditing && (
+                  <button
+                    type="button"
+                    className="rounded-full p-1 text-muted-foreground hover:bg-slate-200 hover:text-slate-900"
+                    onClick={() => startRename(category.id, category.name)}
+                    aria-label={`Rename ${category.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="rounded-full p-1 text-muted-foreground hover:bg-slate-200 hover:text-slate-900"
+                    onClick={() => handleRemove(category.id, category.name)}
+                    aria-label={`Remove ${category.name}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
 
         {canEdit && (

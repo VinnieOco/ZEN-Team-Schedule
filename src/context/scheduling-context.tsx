@@ -288,6 +288,7 @@ interface SchedulingContextValue {
   updateEmployeeFromForm: (id: string, values: EmployeeFormValues) => void;
   deleteEmployee: (id: string) => { ok: true } | { ok: false; message: string };
   addCategory: (values: CategoryFormValues) => AllocationCategory | null;
+  renameCategory: (id: string, name: string) => { ok: true } | { ok: false; message: string };
   deleteCategory: (id: string) => { ok: true } | { ok: false; message: string };
   getCategoryById: (id: string) => AllocationCategory | undefined;
   getProjectById: (id: string) => Project | undefined;
@@ -3296,6 +3297,44 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
     [categories, persistAsync],
   );
 
+  const renameCategory = useCallback(
+    (id: string, name: string): { ok: true } | { ok: false; message: string } => {
+      const trimmed = name.trim();
+      if (!trimmed) return { ok: false, message: "Enter a category name." };
+
+      const current = categories.find((category) => category.id === id);
+      if (!current) return { ok: false, message: "That category was not found." };
+      if (current.name === trimmed) return { ok: true };
+
+      const duplicate = categories.some(
+        (category) =>
+          category.id !== id &&
+          category.name.localeCompare(trimmed, undefined, { sensitivity: "accent" }) === 0,
+      );
+      if (duplicate) return { ok: false, message: "That category name already exists." };
+
+      const updated = { ...current, name: trimmed };
+      setCategories((prev) => {
+        const snapshot = prev;
+        if (repoRef.current) {
+          void persistAsync(
+            () => repoRef.current!.upsertCategory(updated),
+            () => setCategories(snapshot),
+          ).then((saved) => {
+            if (saved) {
+              setCategories((currentCategories) =>
+                currentCategories.map((category) => (category.id === updated.id ? saved : category)),
+              );
+            }
+          });
+        }
+        return prev.map((category) => (category.id === id ? updated : category));
+      });
+      return { ok: true };
+    },
+    [categories, persistAsync],
+  );
+
   const deleteCategory = useCallback(
     (id: string): { ok: true } | { ok: false; message: string } => {
       if (categories.length <= 1) {
@@ -3421,6 +3460,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       updateEmployeeFromForm,
       deleteEmployee,
       addCategory,
+      renameCategory,
       deleteCategory,
       getCategoryById,
       getProjectById,
@@ -3520,6 +3560,7 @@ export function SchedulingProvider({ children }: { children: ReactNode }) {
       updateEmployeeFromForm,
       deleteEmployee,
       addCategory,
+      renameCategory,
       deleteCategory,
       getCategoryById,
       getProjectById,
