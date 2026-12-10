@@ -39,7 +39,7 @@ export const ALL_SITE_INTENTS: SiteIntent[] = [
 ];
 
 const HOW_TO =
-  /\b(how do|how can|how to|where do|where is|where can|what does|what is this page|explain this page)\b/i;
+  /\b(how do|how can|how to|where do i|where can i|what does this|what is this page|explain this page)\b/i;
 
 const RULES: { intent: SiteIntent; pattern: RegExp; paths?: string[] }[] = [
   {
@@ -153,6 +153,68 @@ const STOP = new Set([
   "show",
   "list",
   "tell",
+  "does",
+  "did",
+  "have",
+  "has",
+  "want",
+  "need",
+  "said",
+  "says",
+  "give",
+  "know",
+  "pull",
+  "read",
+  "update",
+  "anything",
+  "something",
+  "everything",
+  "just",
+  "like",
+  "into",
+  "some",
+  "your",
+  "they",
+  "them",
+  "their",
+  "also",
+  "only",
+  "more",
+  "than",
+  "then",
+  "been",
+  "were",
+  "was",
+  "can",
+  "will",
+  "should",
+  "make",
+  "made",
+  "take",
+  "look",
+  "looking",
+  "info",
+  "data",
+  "file",
+  "files",
+  "document",
+  "documents",
+  "meeting",
+  "meetings",
+  "uploaded",
+  "upload",
+  "using",
+  "used",
+  "correctly",
+  "residence",
+  "house",
+  "home",
+  "latest",
+  "recent",
+  "newest",
+  "team",
+  "lead",
+  "leads",
 ]);
 
 const MONTHS = [
@@ -180,13 +242,35 @@ export function siteIntents(question: string, _pathname: string): SiteIntent[] {
   return found;
 }
 
+export function isPipelineQuestion(question: string): boolean {
+  if (/\b(how do|how can|how to)\b/i.test(question)) return false;
+  if (/\blead (designer|estimator)\b/i.test(question) && !/\bpipeline\b/i.test(question)) return false;
+  return /\b(pipeline|design board|estimating board|design queue|estimating queue|design leads?|leads?)\b/i.test(
+    question,
+  );
+}
+
+export function isTeamNotesQuestion(question: string): boolean {
+  if (/\b(how do|how can|how to)\b/i.test(question)) return false;
+  if (/\b(meeting notes|client meeting)\b/i.test(question)) return false;
+  return /\b(team notes|project notes)\b/i.test(question);
+}
+
+export function isContactQuestion(question: string): boolean {
+  return (
+    /\b(address|e-?mail|phone|location|street|where is|where are)\b/i.test(question) &&
+    !/\bwhere (is|are) (this|the page|the button)\b/i.test(question)
+  );
+}
+
 export function searchTerm(question: string): string | null {
   const words = question
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((word) => word.length >= 4 && !STOP.has(word) && !MONTHS.includes(word));
-  return words[0] ?? null;
+  if (!words.length) return null;
+  return words.reduce((best, word) => (word.length > best.length ? word : best));
 }
 
 export interface ProjectChoiceRow {

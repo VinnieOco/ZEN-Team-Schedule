@@ -1,17 +1,30 @@
 import { addDays, addWeeks, format, startOfWeek } from "date-fns";
 
 import type { AppPermissions } from "@/lib/auth/permissions";
+import { isChangeOrder } from "@/lib/change-orders";
 import {
   clipText,
   describeHoursBudget,
   money,
   reportUsesMonth,
   scheduleWeekOffsets,
+  isContactQuestion,
+  isPipelineQuestion,
+  isTeamNotesQuestion,
   searchTerm,
   projectChoice,
   siteIntents,
   timeWindow,
 } from "@/lib/chat/site-intents";
+import {
+  defaultDesignStage,
+  defaultEstimatingStage,
+  designStageLabel,
+  estimatingStageLabel,
+  isEstimatingProject,
+  normalizeDesignStage,
+  normalizeEstimatingStage,
+} from "@/lib/queue/stages";
 import type { createClient } from "@/lib/supabase/server";
 import { getTeamMonthTimeSummary, getTeamTimeSummary } from "@/lib/time-tracking";
 import { getTeamMonthSummary, getTeamSummary } from "@/lib/utilization";
@@ -26,18 +39,54 @@ export async function liveSiteNotes(options: {
   supabase: Supabase;
   permissions: AppPermissions;
   question: string;
+  history?: string;
   pathname: string;
   userId: string;
 }): Promise<string> {
-  const { supabase, permissions, question, pathname, userId } = options;
+  const { supabase, permissions, question, history, pathname, userId } = options;
   const intents = siteIntents(question, pathname);
   if (intents.length === 0) return "";
 
-  let term = searchTerm(question);
+  const contactQuestion = isContactQuestion(question);
+  const openProjectId = projectIdFromPath(pathname);
+  const openClientName = clientNameFromPath(pathname);
+  let term =
+    searchTerm(question) ??
+    ((contactQuestion || isTeamNotesQuestion(question)) && !openProjectId && !openClientName
+      ? searchTerm(history ?? "")
+      : null);
+  if (isPipelineQuestion(question) && permissions.viewQueue) {
+    const needle = contentTerm(term);
+    const [design, estimating, pipeline] = await Promise.all([
+      boardNote(supabase, "design", needle),
+      boardNote(supabase, "estimating", needle),
+      pipelineNote(supabase, needle, true),
+    ]);
+    const body = [design, estimating, pipeline].filter(Boolean).join("\n\n");
+    const clipped =
+      body.length <= NOTE_LIMIT
+        ? body
+        : `${body.slice(0, NOTE_LIMIT)}\n\nSome older pipeline records were left out so this stays readable.`;
+    return `These are the live pipeline records. The latest design lead is the newest project on the Design board, and the lead designer on that project is its design lead. The latest lead is the newest opportunity on the Leads board. Answer only from these records.\n\n${clipped}`;
+  }
+  if (isTeamNotesQuestion(question) && permissions.viewProjects) {
+    const notes = await teamNotesAnswer(supabase, term, openProjectId);
+    return `These are Team notes, the dated notes saved on the project. Answer only from the project named on each note. Do not use a client meeting file or another project's notes.\n\n${notes}`;
+  }
+  if (contactQuestion && intents.includes("projects") && permissions.viewProjects) {
+    const contact = await projectNote(supabase, term, {
+      projectId: openProjectId,
+      clientName: openClientName,
+      contactOnly: true,
+    });
+    return `Address, email, and phone below are copied from each project's Client card. Answer only from those lines. One block is one project. Do not use a CRM contact, a pipeline lead, a different project, or a document. If a line says none on file, say that project does not have it on file.\n\n${contact}`;
+  }
   if (intents.includes("projects") && permissions.viewProjects && term) {
     const choice = await clientProjectChoice(supabase, question, term);
     if (choice?.action === "ask") {
-      return `Several projects match the client “${choice.client}”. Ask which project they mean, and include these project names in the question: ${choice.names.join(", ")}. Do not choose a project or give its address, hours, budget, or other details until they answer.`;
+      const crm = permissions.viewCrm ? await crmNote(supabase, term) : "";
+      const ask = `Several projects match the client “${choice.client}”. Ask which project they mean, and include these project names in the question: ${choice.names.join(", ")}. Do not choose a project or give that project's address, hours, budget, or other job details until they answer. The CRM contact below is the client, shared across those projects.`;
+      return [ask, crm].filter(Boolean).join("\n\n");
     }
     if (choice?.action === "focus") term = choice.term;
   }
@@ -49,7 +98,7 @@ export async function liveSiteNotes(options: {
     intents.includes("time") && permissions.viewTimeTracking
       ? timeNote(supabase, permissions, userId, question, term)
       : "",
-    intents.includes("pipeline") && permissions.viewQueue ? pipelineNote(supabase, term) : "",
+    intents.includes("pipeline") && permissions.viewQueue ? pipelineNote(supabase, contentTerm(term)) : "",
     intents.includes("crm") && permissions.viewCrm ? crmNote(supabase, term) : "",
     intents.includes("todos") && permissions.viewTodos
       ? todoNote(supabase, permissions, userId, term)
@@ -67,7 +116,7 @@ export async function liveSiteNotes(options: {
     intents.includes("projectNotes") && permissions.viewProjects
       ? projectNotesNote(supabase, term)
       : "",
-    intents.includes("queue") && permissions.viewQueue ? queueNote(supabase, term) : "",
+    intents.includes("queue") && permissions.viewQueue ? queueNote(supabase, contentTerm(term)) : "",
     intents.includes("team") && (permissions.viewScheduling || permissions.viewSettings)
       ? teamNote(supabase, permissions, question)
       : "",
@@ -78,9 +127,25 @@ export async function liveSiteNotes(options: {
         : "",
   ]);
 
-  const joined = notes.filter(Boolean).join("\n\n");
-  if (joined.length <= NOTE_LIMIT) return joined;
-  return `${joined.slice(0, NOTE_LIMIT)}\n\nSome matching records were left out so this stays readable.`;
+  const texts = notes.map((note) => note || "");
+  const named = Boolean(term);
+  const primary = named ? [texts[1], texts[4]] : [];
+  const rest = named ? texts.filter((_, index) => index !== 1 && index !== 4) : texts;
+  return joinLimited(primary, rest);
+}
+
+function joinLimited(primary: string[], rest: string[]): string {
+  const head = primary.filter(Boolean).join("\n\n");
+  const tail = rest.filter(Boolean).join("\n\n");
+  if (!tail) return head.slice(0, NOTE_LIMIT);
+  const room = NOTE_LIMIT - head.length - 2;
+  if (room <= 200) {
+    return head.length <= NOTE_LIMIT
+      ? head
+      : `${head.slice(0, NOTE_LIMIT)}\n\nSome matching records were left out so this stays readable.`;
+  }
+  if (head.length + 2 + tail.length <= NOTE_LIMIT) return `${head}\n\n${tail}`.trim();
+  return `${head}\n\n${tail.slice(0, room)}\n\nSome matching records were left out so this stays readable.`.trim();
 }
 
 async function clientProjectChoice(supabase: Supabase, question: string, term: string) {
@@ -143,19 +208,66 @@ async function scheduleNote(
 const PROJECT_COLUMNS =
   "id, project_name, client_name, project_number, status, phase, department, address, phone, email, scope_of_work, notes, client_meeting_notes_url, start_date, contract_date, target_completion_date, estimating_completion_date, budgeted_design_hours, estimated_construction_value, estimate_value, lead_employee_id, lead_estimator_id, active, is_change_order" as const;
 
-async function projectNote(supabase: Supabase, term: string | null): Promise<string> {
-  let query = supabase.from("projects").select(PROJECT_COLUMNS).order("project_name").limit(term ? 8 : 20);
-  if (term) {
-    query = query.or(orIlike(["project_name", "client_name", "address", "project_number", "email"], term));
-  } else {
-    query = query.eq("active", true);
+interface ProjectFocus {
+  projectId?: string | null;
+  clientName?: string | null;
+  contactOnly?: boolean;
+}
+
+async function projectNote(
+  supabase: Supabase,
+  term: string | null,
+  focus?: ProjectFocus,
+): Promise<string> {
+  if (focus?.contactOnly && !term && !focus.projectId && !focus.clientName) {
+    return "No client or project was named. Ask which client or project they mean before giving an address, email, or phone.";
   }
 
-  const { data, error } = await query;
-  if (error) return `Projects could not be read (${error.message}).`;
-  if (!data?.length) {
+  const focused = await focusedProject(supabase, term, focus?.projectId);
+  let data = focused ? [focused] : null;
+  let errorMessage: string | null = null;
+  if (!data && focus?.contactOnly && focus.clientName && (!term || focus.clientName.toLowerCase().includes(term))) {
+    const result = await supabase
+      .from("projects")
+      .select(PROJECT_COLUMNS)
+      .ilike("client_name", focus.clientName)
+      .order("project_name")
+      .limit(20);
+    data = result.data;
+    errorMessage = result.error?.message ?? null;
+  }
+  if (!data) {
+    let query = supabase.from("projects").select(PROJECT_COLUMNS).order("project_name").limit(term ? 20 : 20);
+    if (term) {
+      query = query.or(orIlike(["project_name", "client_name", "project_number"], term));
+    } else {
+      query = query.eq("active", true);
+    }
+    const result = await query;
+    data = result.data;
+    errorMessage = result.error?.message ?? null;
+  }
+  if (errorMessage) return `Projects could not be read (${errorMessage}).`;
+  const projects = rankProjects(data ?? [], term, Boolean(focus?.contactOnly));
+  if (!projects.length) {
     return term ? `No project matched “${term}”.` : "There are no active projects.";
   }
+  if (focus?.contactOnly) {
+    const blocks = projects.map((project) =>
+      [
+        [project.project_name, project.client_name].filter(Boolean).join(" — "),
+        `Address: ${project.address?.trim() || "none on file"}`,
+        `Phone: ${project.phone?.trim() || "none on file"}`,
+        `Email: ${project.email?.trim() || "none on file"}`,
+      ].join("\n"),
+    );
+    const label =
+      projects.length > 1
+        ? "Each project has its own address, phone, and email. Give them separately"
+        : "Project contact";
+    return `${label}:\n${blocks.join("\n\n")}`;
+  }
+  data = projects;
 
   const peopleIds = [
     ...new Set(
@@ -428,7 +540,167 @@ async function timeNote(
   return `Time logged for ${window.label}, by person:${partial}\n${lines.join("\n")}`;
 }
 
-async function pipelineNote(supabase: Supabase, term: string | null): Promise<string> {
+function contentTerm(term: string | null): string | null {
+  if (!term) return null;
+  const generic = new Set([
+    "lead",
+    "leads",
+    "design",
+    "designer",
+    "pipeline",
+    "latest",
+    "newest",
+    "recent",
+    "estimating",
+    "estimate",
+    "estimates",
+    "construction",
+    "board",
+    "boards",
+    "stage",
+    "stages",
+  ]);
+  return generic.has(term) ? null : term;
+}
+
+const BOARD_COLUMNS =
+  "id, project_name, client_name, project_number, status, phase, department, address, phone, email, scope_of_work, target_completion_date, estimating_completion_date, budgeted_design_hours, estimated_construction_value, estimate_value, lead_employee_id, lead_estimator_id, active, is_change_order, parent_project_id, created_at" as const;
+
+async function boardNote(
+  supabase: Supabase,
+  kind: "design" | "estimating",
+  term: string | null,
+): Promise<string> {
+  const [projectResult, membershipResult, stageResult] = await Promise.all([
+    supabase.from("projects").select(BOARD_COLUMNS).eq("active", true).order("created_at", { ascending: false }).limit(400),
+    supabase.from("queue_memberships").select("project_id, queue_kind, membership"),
+    supabase.from("queue_project_stages").select("project_id, queue_kind, stage"),
+  ]);
+  if (projectResult.error) return `${labelize(kind)} board could not be read (${projectResult.error.message}).`;
+
+  const excluded = new Set(
+    (membershipResult.data ?? [])
+      .filter((row) => row.queue_kind === kind && row.membership === "excluded")
+      .map((row) => row.project_id),
+  );
+  const members = new Set(
+    (membershipResult.data ?? [])
+      .filter((row) => row.queue_kind === kind && row.membership === "member")
+      .map((row) => row.project_id),
+  );
+  const stages = new Map(
+    (stageResult.data ?? [])
+      .filter((row) => row.queue_kind === kind)
+      .map((row) => [row.project_id, row.stage]),
+  );
+  const needle = term?.toLowerCase() ?? "";
+  const projects = (projectResult.data ?? []).filter((project) => {
+    const estimating = isEstimatingProject(project.department ?? undefined, project.phase ?? undefined);
+    const included = members.has(project.id)
+      ? true
+      : excluded.has(project.id) || isChangeOrder(project)
+        ? false
+        : kind === "design"
+          ? !estimating
+          : estimating;
+    if (!included) return false;
+    if (!needle) return true;
+    return `${project.project_name} ${project.client_name}`.toLowerCase().includes(needle);
+  });
+  if (!projects.length) {
+    return needle ? `No ${kind} board project matched “${term}”.` : `The ${kind} board has no projects.`;
+  }
+
+  const peopleIds = [
+    ...new Set(projects.flatMap((project) => [project.lead_employee_id, project.lead_estimator_id].filter(Boolean))),
+  ];
+  const names = new Map<string, string>();
+  if (peopleIds.length) {
+    const { data: people } = await supabase.from("employees").select("id, first_name, last_name").in("id", peopleIds);
+    for (const person of people ?? []) names.set(person.id, personName(person));
+  }
+
+  const title = kind === "design" ? "Design board" : "Estimating board";
+  const lines = projects.map((project) => boardLine(project, kind, stages.get(project.id), names));
+  const latest = projects[0];
+  const latestLabel = kind === "design" ? "Latest design lead" : "Latest estimating project";
+  const ownerId = kind === "design" ? latest.lead_employee_id : latest.lead_estimator_id;
+  const ownerLabel = kind === "design" ? "Lead designer" : "Lead estimator";
+  const stage = stageLabel(kind, stages.get(latest.id), latest.phase, latest.budgeted_design_hours);
+  const opened = latest.created_at ? String(latest.created_at).slice(0, 10) : "unknown date";
+  const detail = [
+    `${latestLabel}: ${latest.project_name} — ${latest.client_name}`,
+    `Opened ${opened}`,
+    `Stage: ${stage}`,
+    `Phase: ${latest.phase || "none"}`,
+    `Status: ${latest.status || "none"}`,
+    `${ownerLabel}: ${names.get(ownerId ?? "") || "none"}`,
+    `Due: ${latest.target_completion_date || latest.estimating_completion_date || "none"}`,
+    `Address: ${latest.address?.trim() || "none on file"}`,
+    `Phone: ${latest.phone?.trim() || "none on file"}`,
+    `Email: ${latest.email?.trim() || "none on file"}`,
+    latest.scope_of_work?.trim() ? `Scope: ${clipText(latest.scope_of_work, 500)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return `${detail}\n\n${title}, newest first (${projects.length}):\n${lines.join("\n")}`;
+}
+
+function stageLabel(
+  kind: "design" | "estimating",
+  saved: string | undefined,
+  phase: string | null,
+  budgetHours: number | null,
+): string {
+  if (kind === "design") {
+    return designStageLabel(saved ? normalizeDesignStage(saved) : defaultDesignStage(phase ?? ""));
+  }
+  return estimatingStageLabel(
+    saved
+      ? normalizeEstimatingStage(saved)
+      : defaultEstimatingStage(phase ?? "", 0, Number(budgetHours) || 0),
+  );
+}
+
+function boardLine(
+  project: {
+    project_name: string;
+    client_name: string;
+    phase: string | null;
+    status: string | null;
+    department: string | null;
+    created_at: string | null;
+    target_completion_date: string | null;
+    estimating_completion_date: string | null;
+    lead_employee_id: string | null;
+    lead_estimator_id: string | null;
+    budgeted_design_hours: number | null;
+  },
+  kind: "design" | "estimating",
+  savedStage: string | undefined,
+  names: Map<string, string>,
+): string {
+  const stage = stageLabel(kind, savedStage, project.phase, project.budgeted_design_hours);
+  const ownerId = kind === "design" ? project.lead_employee_id : project.lead_estimator_id;
+  const owner = names.get(ownerId ?? "") || "no lead";
+  const opened = project.created_at ? String(project.created_at).slice(0, 10) : "";
+  const due = project.target_completion_date || project.estimating_completion_date || "";
+  return [
+    opened,
+    project.project_name,
+    project.client_name,
+    stage,
+    project.phase,
+    project.status,
+    project.department,
+    kind === "design" ? `designer ${owner}` : `estimator ${owner}`,
+    due ? `due ${due}` : "",
+  ]
+    .filter(Boolean)
+    .join(" — ");
+}
+
+async function pipelineNote(supabase: Supabase, term: string | null, verbose = false): Promise<string> {
   const [leadPage, followPage, notePage, estimatePage, constructionResult] = await Promise.all([
     readPages(
       (from, to) =>
@@ -482,13 +754,14 @@ async function pipelineNote(supabase: Supabase, term: string | null): Promise<st
   if (leadPage.error) return `Pipeline leads could not be read (${leadPage.error}).`;
 
   const needle = term?.toLowerCase() ?? "";
-  const leads = needle
+  const leads = (needle
     ? leadPage.rows.filter((lead) =>
         `${lead.title ?? ""} ${lead.client_name ?? ""} ${lead.contact_name ?? ""} ${lead.address ?? ""}`
           .toLowerCase()
           .includes(needle),
       )
-    : leadPage.rows;
+    : leadPage.rows
+  ).sort((left, right) => String(right.created_at ?? "").localeCompare(String(left.created_at ?? "")));
   const leadIds = new Set(leads.map((lead) => lead.id));
   const followUps = followPage.rows.filter((follow) => !needle || leadIds.has(follow.lead_id));
   const notes = notePage.rows.filter((note) => !needle || leadIds.has(note.lead_id));
@@ -502,9 +775,11 @@ async function pipelineNote(supabase: Supabase, term: string | null): Promise<st
   if (!leads.length) {
     blocks.push(term ? `No lead matched “${term}”.` : "There are no leads.");
   } else {
-    const lines = leads.map((lead) => formatLeadRecord(lead, followByLead.get(lead.id) ?? [], notesByLead.get(lead.id) ?? [], Boolean(term)));
+    const detailed = verbose || Boolean(term);
+    const lines = leads.map((lead) => formatLeadRecord(lead, followByLead.get(lead.id) ?? [], notesByLead.get(lead.id) ?? [], detailed));
     const partial = !term && leadPage.truncated ? "\n\nSome older leads were left out past 400." : "";
-    blocks.push(`Pipeline leads:\n${lines.join("\n\n")}${partial}`);
+    blocks.push(`Latest lead, newest opened:\n${lines[0]}`);
+    if (lines.length > 1) blocks.push(`Pipeline leads, newest first:\n${lines.slice(1).join("\n\n")}${partial}`);
   }
 
   if (!term) {
@@ -741,10 +1016,24 @@ async function crmNote(supabase: Supabase, term: string | null): Promise<string>
     return formatCrm(clients ?? [], notes ?? []);
   }
 
+  const { data: jobs } = await supabase
+    .from("projects")
+    .select("client_name")
+    .or(orIlike(["project_name", "client_name"], term))
+    .limit(8);
+  const clientNames = [
+    ...new Set(
+      (jobs ?? [])
+        .map((job) => job.client_name?.trim())
+        .filter((name): name is string => Boolean(name)),
+    ),
+  ];
+  const filters = [orIlike(["name"], term), ...clientNames.map((name) => orIlike(["name"], name))].filter(Boolean);
+  if (!filters.length) return `No CRM contact matched “${term}”.`;
   const { data, error } = await supabase
     .from("clients")
     .select("name, normalized_key, phone, email, address")
-    .ilike("name", `%${term}%`)
+    .or(filters.join(","))
     .order("name")
     .limit(8);
   if (error) return `CRM contacts could not be read (${error.message}).`;
@@ -769,7 +1058,7 @@ function formatCrm(
   const byKey = new Map<string, string[]>();
   for (const note of notes) {
     const list = byKey.get(note.client_key) ?? [];
-    if (list.length < 3) list.push(clipText(note.body, 180));
+    if (list.length < (term ? 6 : 3)) list.push(clipText(note.body, term ? 600 : 180));
     byKey.set(note.client_key, list);
   }
   const known = new Set(clients.map((client) => client.normalized_key));
@@ -1214,6 +1503,57 @@ async function ganttNote(supabase: Supabase, term: string | null): Promise<strin
   return blocks.join("\n\n");
 }
 
+async function teamNotesAnswer(
+  supabase: Supabase,
+  term: string | null,
+  openProjectId: string | null,
+): Promise<string> {
+  const focused = await focusedProject(supabase, term, openProjectId);
+  let projects: { id: string; project_name: string; client_name: string }[] = [];
+  if (focused) {
+    projects = [{ id: focused.id, project_name: focused.project_name, client_name: focused.client_name }];
+  } else if (term) {
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id, project_name, client_name, project_number, is_change_order")
+      .or(orIlike(["project_name", "client_name"], term))
+      .order("project_name")
+      .limit(20);
+    if (error) return `Team notes could not be read (${error.message}).`;
+    projects = rankProjects(data ?? [], term, true).map((project) => ({
+      id: project.id,
+      project_name: project.project_name,
+      client_name: project.client_name,
+    }));
+  }
+  if (!projects.length) {
+    return "No project was named. Ask which project's team notes they mean.";
+  }
+
+  const { data, error } = await supabase
+    .from("project_notes")
+    .select("body, created_at, project_id, projects(project_name, client_name)")
+    .in(
+      "project_id",
+      projects.map((project) => project.id),
+    )
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) return `Team notes could not be read (${error.message}).`;
+
+  const blocks = projects.map((project) => {
+    const notes = (data ?? []).filter((note) => note.project_id === project.id);
+    const heading = [project.project_name, project.client_name].filter(Boolean).join(" — ");
+    if (!notes.length) return `${heading}\nTeam notes: none on file`;
+    const lines = notes.slice(0, 3).map((note, index) => {
+      const day = String(note.created_at).slice(0, 10);
+      return `${day}: ${clipText(note.body, index === 0 ? 1500 : 400)}`;
+    });
+    return `${heading}\n${lines.join("\n")}`;
+  });
+  return blocks.join("\n\n");
+}
+
 async function projectNotesNote(supabase: Supabase, term: string | null): Promise<string> {
   const ids = await matchingProjectIds(supabase, term);
   if (term && !ids?.length) return "";
@@ -1229,9 +1569,9 @@ async function projectNotesNote(supabase: Supabase, term: string | null): Promis
   const lines = data.map((note) => {
     const project = firstOf(note.projects)?.project_name ?? "Project";
     const day = String(note.created_at).slice(0, 10);
-    return `${day}: ${project} — ${clipText(note.body, 180)}`;
+    return `${day}: ${project} — ${clipText(note.body, 500)}`;
   });
-  return `Project notes:\n${lines.join("\n")}`;
+  return `Team notes:\n${lines.join("\n")}`;
 }
 
 async function queueNote(supabase: Supabase, term: string | null): Promise<string> {
@@ -1477,8 +1817,66 @@ function asTimeEntry(row: {
   };
 }
 
+function projectIdFromPath(pathname: string): string | null {
+  const match = pathname.match(
+    /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  );
+  return match?.[1] ?? null;
+}
+
+function clientNameFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/crm\/([^/]+)$/);
+  if (!match) return null;
+  let name = match[1];
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    return null;
+  }
+  const cleaned = name.trim();
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+async function focusedProject(supabase: Supabase, term: string | null, projectId?: string | null) {
+  if (!projectId) return null;
+  const { data, error } = await supabase
+    .from("projects")
+    .select(PROJECT_COLUMNS)
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error || !data) return null;
+  if (!term) return data;
+  const haystack = `${data.project_name} ${data.client_name}`.toLowerCase();
+  return haystack.includes(term) ? data : null;
+}
+
+function rankProjects<T extends { project_name: string; client_name: string; project_number?: string | null; is_change_order?: boolean | null }>(
+  projects: T[],
+  term: string | null,
+  contactOnly: boolean,
+): T[] {
+  let pool = projects;
+  if (term) {
+    const word = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    const named = pool.filter(
+      (project) =>
+        word.test(project.project_name) ||
+        word.test(project.client_name) ||
+        word.test(project.project_number ?? ""),
+    );
+    if (named.length) pool = named;
+  }
+  if (contactOnly) {
+    const parents = pool.filter((project) => !project.is_change_order);
+    if (parents.length) pool = parents;
+  }
+  return pool.slice(0, term ? 8 : 20);
+}
+
 function orIlike(columns: string[], term: string): string {
-  return columns.map((column) => `${column}.ilike.%${term}%`).join(",");
+  const safe = term.replace(/[%_,()]/g, "").trim();
+  if (!safe) return "";
+  return columns.map((column) => `${column}.ilike.%${safe}%`).join(",");
 }
 
 function personName(row: { first_name?: string | null; last_name?: string | null } | null): string {

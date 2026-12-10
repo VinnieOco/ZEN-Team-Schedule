@@ -7,6 +7,7 @@ import { parseAppRole } from "@/lib/auth/roles";
 import { appGuideNotes } from "@/lib/chat/guide";
 import { CHAT_SYSTEM_PROMPT } from "@/lib/chat/prompt";
 import { retrievePassages } from "@/lib/chat/retrieve";
+import { isContactQuestion, isPipelineQuestion, isTeamNotesQuestion } from "@/lib/chat/site-intents";
 import { liveSiteNotes } from "@/lib/chat/site-notes";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -64,7 +65,18 @@ export async function POST(request: Request) {
   }
 
   const messages = Array.isArray(body.messages) ? body.messages.slice(-16) : [];
-  const question = lastUserText(messages).slice(0, 4000);
+  const userTexts = messages
+    .filter((message) => message.role === "user")
+    .map((message) =>
+      message.parts
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("\n")
+        .trim(),
+    )
+    .filter(Boolean);
+  const question = (userTexts.at(-1) ?? lastUserText(messages)).slice(0, 4000);
+  const history = userTexts.slice(0, -1).slice(-3).join("\n").slice(0, 2000);
   if (!question) {
     return NextResponse.json({ error: "Ask a question to get started." }, { status: 400 });
   }
@@ -74,9 +86,14 @@ export async function POST(request: Request) {
 
   if (supabase && userId) {
     const permissions = getPermissions(role);
+    const contactQuestion = isContactQuestion(question);
+    const teamNotesQuestion = isTeamNotesQuestion(question);
+    const pipelineQuestion = isPipelineQuestion(question);
     const [passages, live] = await Promise.all([
-      retrievePassages(supabase, question),
-      liveSiteNotes({ supabase, permissions, question, pathname, userId }),
+      contactQuestion || teamNotesQuestion || pipelineQuestion
+        ? Promise.resolve("")
+        : retrievePassages(supabase, question),
+      liveSiteNotes({ supabase, permissions, question, history, pathname, userId }),
     ]);
     if (passages) notes.push(passages);
     if (live) notes.push(live);

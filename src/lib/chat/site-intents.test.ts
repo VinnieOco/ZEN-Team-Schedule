@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_SITE_INTENTS,
   describeHoursBudget,
+  isPipelineQuestion,
   projectChoice,
   reportUsesMonth,
   scheduleWeekOffsets,
@@ -22,6 +23,8 @@ describe("siteIntents", () => {
   it("keeps a how-to on the guide unless it also asks for records", () => {
     expect(siteIntents("explain this page", "/reports")).toEqual([]);
     expect(siteIntents("how do I add an allocation?", "/dashboard")).toEqual(["schedule"]);
+    expect(siteIntents("what does the client address say for Harbor?", "/dashboard")).toEqual(ALL_SITE_INTENTS);
+    expect(siteIntents("where is Harbor Point?", "/dashboard")).toEqual(ALL_SITE_INTENTS);
   });
 });
 
@@ -47,6 +50,12 @@ describe("schedule and time windows", () => {
     expect(searchTerm("what's the address and phone for Harbor Point?")).toBe("harbor");
     expect(searchTerm("project contact email for Meadow")).toBe("meadow");
     expect(searchTerm("show next week's schedule")).toBeNull();
+    expect(searchTerm("what does the client meeting notes say for Migliazzo")).toBe("migliazzo");
+    expect(searchTerm("pull the client info for Harbor Point")).toBe("harbor");
+    expect(searchTerm("latest team notes for Meadow")).toBe("meadow");
+    expect(searchTerm("latest design lead from the pipeline")).toBeNull();
+    expect(isPipelineQuestion("latest design lead from the pipeline")).toBe(true);
+    expect(isPipelineQuestion("who is the lead designer on Harbor Point?")).toBe(false);
   });
 });
 
