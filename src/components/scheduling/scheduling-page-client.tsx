@@ -59,7 +59,7 @@ export function SchedulingPageClient() {
 
   return (
     <div className="app-page min-w-0 max-w-full space-y-4 overflow-x-hidden p-4 md:space-y-6 md:p-6">
-      <div className="space-y-4 border-b border-slate-200/80 pb-4 lg:sticky lg:top-0 lg:z-20 lg:-mx-6 lg:bg-white/95 lg:px-6 lg:pb-5 lg:backdrop-blur-md">
+      <div className="space-y-4 border-b border-slate-200/80 pb-4 print:static print:border-0 print:pb-2 lg:sticky lg:top-0 lg:z-20 lg:-mx-6 lg:bg-white/95 lg:px-6 lg:pb-5 lg:backdrop-blur-md">
         <SchedulingHeader
           calendarView={calendarView}
           onCalendarViewChange={setCalendarView}
@@ -79,7 +79,7 @@ export function SchedulingPageClient() {
         <TeamSummaryBar calendarView={calendarView} />
       </div>
       <Tabs defaultValue="schedule" className="min-w-0">
-        <ScrollableTabsList>
+        <ScrollableTabsList className="print:hidden">
           <TabsTrigger value="schedule" className="shrink-0 px-3">
             Schedule
           </TabsTrigger>
@@ -96,8 +96,12 @@ export function SchedulingPageClient() {
             Utilization
           </TabsTrigger>
         </ScrollableTabsList>
-        <TabsContent value="schedule" className="mt-4 min-w-0 space-y-4">
-          {showFilters && <SchedulingFilters showScheduledOnlyToggle />}
+        <TabsContent value="schedule" className="mt-4 min-w-0 space-y-4 print:mt-2">
+          {showFilters && (
+            <div className="print:hidden">
+              <SchedulingFilters showScheduledOnlyToggle />
+            </div>
+          )}
           {isLoading ? (
             <SchedulingGridSkeleton />
           ) : calendarView === "month" ? (
@@ -111,15 +115,27 @@ export function SchedulingPageClient() {
           )}
         </TabsContent>
         <TabsContent value="workload" className="mt-4 min-w-0 space-y-4">
-          {showFilters && <SchedulingFilters />}
+          {showFilters && (
+            <div className="print:hidden">
+              <SchedulingFilters />
+            </div>
+          )}
           {isLoading ? <SchedulingGridSkeleton /> : <WorkloadView />}
         </TabsContent>
         <TabsContent value="availability" className="mt-4 min-w-0 space-y-4">
-          {showFilters && <SchedulingFilters />}
+          {showFilters && (
+            <div className="print:hidden">
+              <SchedulingFilters />
+            </div>
+          )}
           {isLoading ? <SchedulingGridSkeleton /> : <AvailabilityView />}
         </TabsContent>
         <TabsContent value="by-project" className="mt-4 min-w-0 space-y-4">
-          {showFilters && <SchedulingFilters showScheduledOnlyToggle />}
+          {showFilters && (
+            <div className="print:hidden">
+              <SchedulingFilters showScheduledOnlyToggle />
+            </div>
+          )}
           {isLoading ? (
             <SchedulingGridSkeleton />
           ) : (

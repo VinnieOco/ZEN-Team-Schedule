@@ -70,7 +70,7 @@ export function ScheduleDropCell({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[64px] flex-col gap-1 rounded-md transition-colors",
+          "flex min-h-[64px] flex-col gap-1 rounded-md transition-colors print:min-h-0",
           isOver && canEdit && "min-h-[72px]",
         )}
       >
@@ -79,7 +79,7 @@ export function ScheduleDropCell({
             <button
               type="button"
               onClick={onAdd}
-              className="flex min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-slate-200 text-slate-400 transition-colors hover:border-emerald-400 hover:bg-emerald-50/50 hover:text-emerald-600"
+              className="flex min-h-[56px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-slate-200 text-slate-400 transition-colors hover:border-emerald-400 hover:bg-emerald-50/50 hover:text-emerald-600 print:hidden"
             >
               <Plus className="h-4 w-4" />
               <span className="text-[10px]">Add</span>
@@ -110,7 +110,7 @@ export function ScheduleDropCell({
               <button
                 type="button"
                 onClick={onAdd}
-                className="flex h-6 w-full items-center justify-center rounded border border-dashed border-transparent text-slate-400 opacity-60 transition-all hover:border-emerald-300 hover:text-emerald-600 group-hover:opacity-100"
+                className="flex h-6 w-full items-center justify-center rounded border border-dashed border-transparent text-slate-400 opacity-60 transition-all hover:border-emerald-300 hover:text-emerald-600 group-hover:opacity-100 print:hidden"
                 aria-label="Add allocation"
               >
                 <Plus className="h-3 w-3" />

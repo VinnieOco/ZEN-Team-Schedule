@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [mobileNavOpen]);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-white">
+    <div className="app-shell flex h-dvh overflow-hidden bg-white">
       <div
         className={cn(
           "hidden shrink-0 lg:flex print:hidden",
@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-200 ease-out lg:hidden",
+          "fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-200 ease-out lg:hidden print:hidden",
           mobileNavOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >

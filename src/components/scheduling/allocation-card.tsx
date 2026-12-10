@@ -77,7 +77,7 @@ export function AllocationCard({ allocation, canEdit = true, onEdit }: Allocatio
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 shrink-0 opacity-100 sm:opacity-0 sm:group-hover/card:opacity-100"
+                className="h-6 w-6 shrink-0 opacity-100 print:hidden sm:opacity-0 sm:group-hover/card:opacity-100"
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </Button>

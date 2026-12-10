@@ -1,7 +1,7 @@
 "use client";
 
 import { addWeeks, subWeeks } from "date-fns";
-import { ChevronLeft, ChevronRight, Filter, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Filter, Plus, Printer } from "lucide-react";
 
 import { PageToolbar } from "@/components/layout/page-toolbar";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,8 @@ export function SchedulingHeader({
     setWeek,
     setMonth,
     filters,
+    projects,
+    categories,
   } = useScheduling();
 
   const isMonth = calendarView === "month";
@@ -54,6 +56,13 @@ export function SchedulingHeader({
   const departmentSuffix = filters.department
     ? ` · ${departmentFilterLabel(filters.department)}`
     : "";
+  const projectName = filters.projectId
+    ? projects.find((project) => project.id === filters.projectId)?.project_name
+    : null;
+  const categoryName = filters.categoryId
+    ? categories.find((category) => category.id === filters.categoryId)?.name
+    : null;
+  const selectionSuffix = [filters.search.trim(), projectName, categoryName].filter(Boolean).join(" · ");
 
   const handleToday = () => {
     if (isMonth) {
@@ -96,9 +105,12 @@ export function SchedulingHeader({
           {departmentSuffix && (
             <span className="font-medium text-emerald-700">{departmentSuffix}</span>
           )}
+          {selectionSuffix && (
+            <span className="font-medium text-emerald-700"> · {selectionSuffix}</span>
+          )}
         </p>
       </div>
-      <PageToolbar className="ms-auto w-full justify-end sm:w-auto">
+      <PageToolbar className="ms-auto w-full justify-end print:hidden sm:w-auto">
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" size="icon" onClick={handlePrevious} aria-label="Previous period">
             <ChevronLeft />
@@ -147,6 +159,16 @@ export function SchedulingHeader({
             Filters
           </Button>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={() => window.print()}
+        >
+          <Printer />
+          Print
+        </Button>
         {canEditSchedule && onAddAllocation && (
           <Button onClick={onAddAllocation} className="shrink-0">
             <Plus />

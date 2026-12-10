@@ -218,6 +218,62 @@ body {
     box-shadow: none;
   }
 
+  html,
+  body,
+  .app-shell,
+  .app-shell main,
+  .app-page {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .app-shell {
+    display: block !important;
+  }
+
+  .schedule-scroll,
+  .schedule-scroll-fade {
+    overflow: visible !important;
+    max-width: none !important;
+  }
+
+  .schedule-scroll-fade::after {
+    display: none !important;
+  }
+
+  .schedule-grid-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+
+  .schedule-grid-table th,
+  .schedule-grid-table td {
+    min-width: 0 !important;
+    overflow: visible;
+    word-break: break-word;
+  }
+
+  .schedule-grid-table th:first-child,
+  .schedule-grid-table td:first-child {
+    width: 1.35in;
+  }
+
+  .schedule-grid-table .truncate {
+    overflow: visible;
+    text-overflow: unset;
+    white-space: normal;
+  }
+
+  .schedule-grid-table thead {
+    display: table-header-group;
+  }
+
+  .schedule-grid-table tr {
+    break-inside: avoid;
+  }
+
   main {
     overflow: visible !important;
   }
